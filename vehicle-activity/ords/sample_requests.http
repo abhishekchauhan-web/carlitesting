@@ -1,0 +1,165 @@
+###############################################################################
+# sample_requests.http
+#
+# Smoke tests for the vehicle activity API. Works in the VS Code REST Client
+# and JetBrains HTTP Client; the equivalent curl is in the comment above each
+# request.
+#
+# Fill in the three variables below. CLIENT_ID / CLIENT_SECRET come from
+#   select name, client_id, client_secret from user_ords_clients;
+###############################################################################
+
+@host   = https://your-ords-host/ords/vehicleapi
+@base   = {{host}}/vehicle-activity/v1
+@key    = 1234567
+
+@clientId     = REPLACE_ME
+@clientSecret = REPLACE_ME
+
+
+### 0. Get an OAuth2 token (client credentials)
+# curl -u "$CLIENT_ID:$CLIENT_SECRET" -d 'grant_type=client_credentials' \
+#      https://your-ords-host/ords/vehicleapi/oauth/token
+# @name token
+POST {{host}}/oauth/token
+Authorization: Basic {{clientId}}:{{clientSecret}}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+
+@bearer = {{token.response.body.access_token}}
+
+
+### 1. Search vehicles
+# curl -H "Authorization: Bearer $TOKEN" "$BASE/vehicles/?search=silverado&count=10"
+GET {{base}}/vehicles/?search=silverado&count=10&recOffset=0
+Authorization: Bearer {{bearer}}
+
+
+### 2. Search by status and work area (comma-separated, case-insensitive)
+GET {{base}}/vehicles/?status=REPAIR_IP,DIAG_PNDG&workArea=DIAGNOSTICS&count=25
+Authorization: Bearer {{bearer}}
+
+
+### 3. One vehicle -- key can be stock number, full VIN or last 8 of the VIN
+GET {{base}}/vehicles/{{key}}
+Authorization: Bearer {{bearer}}
+
+
+### 4. Header rollup: action counts, overdue count, last activity
+GET {{base}}/vehicles/{{key}}/summary
+Authorization: Bearer {{bearer}}
+
+
+### 5. Activity timeline, newest first
+GET {{base}}/vehicles/{{key}}/activity?count=50
+Authorization: Bearer {{bearer}}
+
+
+### 6. Timeline filtered by type and date window
+# dateTo as a bare date includes the whole of that day.
+GET {{base}}/vehicles/{{key}}/activity?type=STATUS_CHANGE,ACTION_CREATED&dateFrom=2026-08-01&dateTo=2026-08-07
+Authorization: Bearer {{bearer}}
+
+
+### 7. Open actions only
+GET {{base}}/vehicles/{{key}}/actions?openOnly=Y
+Authorization: Bearer {{bearer}}
+
+
+### 8. Actions for one technician, any status
+GET {{base}}/vehicles/{{key}}/actions?assignedTo=jsmith&count=100
+Authorization: Bearer {{bearer}}
+
+
+### 9. Raise an action -> 201, body { "action_id": n }, Location header
+# curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+#      -d '{"actionCode":"DIAG","priority":1}' "$BASE/vehicles/$KEY/actions"
+POST {{base}}/vehicles/{{key}}/actions
+Authorization: Bearer {{bearer}}
+Content-Type: application/json
+
+{
+  "actionCode": "DIAG",
+  "actionName": "Diagnose intermittent no-start",
+  "category": "MECHANICAL",
+  "priority": 1,
+  "assignedTo": "jsmith",
+  "dueTs": "2026-08-09T17:00:00",
+  "estHours": 1.5,
+  "notes": "Customer reports no-start when warm."
+}
+
+
+### 10. Start the action -> also writes an ACTION_STATUS_CHANGED activity row
+PUT {{base}}/vehicles/{{key}}/actions/1
+Authorization: Bearer {{bearer}}
+Content-Type: application/json
+
+{
+  "status": "IN_PROGRESS",
+  "assignedTo": "jsmith"
+}
+
+
+### 11. Complete it
+PUT {{base}}/vehicles/{{key}}/actions/1
+Authorization: Bearer {{bearer}}
+Content-Type: application/json
+
+{
+  "status": "COMPLETE",
+  "actualHours": 2.25,
+  "notes": "Replaced crank position sensor. Verified 3 warm starts."
+}
+
+
+### 12. Append a free-form activity entry
+POST {{base}}/vehicles/{{key}}/activity
+Authorization: Bearer {{bearer}}
+Content-Type: application/json
+
+{
+  "activityTypeCode": "NOTE",
+  "description": "Customer called for an ETA; advised Friday.",
+  "workArea": "DIAGNOSTICS",
+  "durationMins": 5
+}
+
+
+### 13. Lookups for dropdowns
+GET {{base}}/lookups/ACTION_STATUS
+Authorization: Bearer {{bearer}}
+
+###
+GET {{base}}/lookups/ACTION_TYPE
+Authorization: Bearer {{bearer}}
+
+###
+GET {{base}}/lookups/ACTIVITY_TYPE
+Authorization: Bearer {{bearer}}
+
+
+### 14. Negative cases
+# 404 -- unknown vehicle
+GET {{base}}/vehicles/NOSUCHSTOCK/summary
+Authorization: Bearer {{bearer}}
+
+### 400 -- invalid status
+PUT {{base}}/vehicles/{{key}}/actions/1
+Authorization: Bearer {{bearer}}
+Content-Type: application/json
+
+{ "status": "BANANA" }
+
+### 404 -- action belongs to a different vehicle
+PUT {{base}}/vehicles/{{key}}/actions/999999
+Authorization: Bearer {{bearer}}
+Content-Type: application/json
+
+{ "status": "COMPLETE" }
+
+
+### 15. OpenAPI description of the module
+GET {{base}}/open-api-catalog/vehicles/
+Authorization: Bearer {{bearer}}
