@@ -1,0 +1,16 @@
+{
+  "name": "validate-cancellation-proof",
+  "version": "0.0.1",
+  "private": true,
+  "description": "OCI Function that scores an order-cancellation proof attachment with OCI AI Vision + Document Understanding",
+  "main": "func.js",
+  "scripts": {
+    "test": "node test/scoring.test.js"
+  },
+  "dependencies": {
+    "@fnproject/fdk": ">=0.0.20",
+    "oci-common": "^2.100.0",
+    "oci-aivision": "^2.100.0",
+    "oci-aidocument": "^2.100.0"
+  }
+}

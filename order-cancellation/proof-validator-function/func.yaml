@@ -1,0 +1,20 @@
+schema_version: 20180708
+name: validate-cancellation-proof
+version: 0.0.1
+runtime: node
+build_image: fnproject/node:20-dev
+run_image: fnproject/node:20
+entrypoint: node func.js
+memory: 512
+timeout: 120
+config:
+  # Compartment the AI services are called in. REQUIRED.
+  COMPARTMENT_OCID: ocid1.compartment.oc1..REPLACE_ME
+  # Raw (decoded) attachment size limit, bytes. Keep in step with the VBCS module.
+  MAX_FILE_BYTES: "5242880"
+  # Decision boundaries on the 0..1 documentLikelihood score.
+  ACCEPT_THRESHOLD: "0.72"
+  REVIEW_THRESHOLD: "0.40"
+  # Optional: OCID of a custom OCI Vision image-classification model trained on
+  # your own document/screenshot vs. photo examples.
+  # VISION_CUSTOM_MODEL_ID: ocid1.aivisionmodel.oc1..REPLACE_ME
