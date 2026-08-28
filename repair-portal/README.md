@@ -130,6 +130,58 @@ for quick toggles like `flgIssues`.
 | `getFilterOptions(items)`                 | distinct sorted option lists for every filter dropdown      |
 | `filterVehicles(items, filters[, now])`   | new array with only matching vehicles                       |
 | `sortVehicles(items, orderBy, orderDir)`  | new sorted array (`$`/`,` stripped so prices sort numerically) |
+| `patchVehicle(items, keyField, keyValue, patch)` | new array, same length/order, one row merged with `patch` |
 | `buildQueryParams(filters[, paging])`     | `{ params, queryString }` for a server-side REST call       |
 
 All functions are pure (no input mutation) and null-safe.
+
+---
+
+## Common pitfall: column sort resets after Save (e.g. Repair ETA dialog)
+
+**Symptom:** the table is sorted (e.g. by `Aging` desc, via click-to-sort on the
+column header). The user opens the Repair ETA dialog for a row, clicks
+**Save**, and the whole table snaps back to its original/default order.
+
+**Cause:** click-to-sort and "Save ETA" are two different action chains.
+Click-to-sort calls `sortVehicles(...)` and assigns the result to
+`filteredVehicles`. The Save chain, however, typically:
+
+1. PATCHes the new ETA to the service, then
+2. re-fetches (or re-derives) `allVehicles`/`filteredVehicles` from scratch
+   and reassigns them to refresh the row's ETA/aging on screen.
+
+Step 2 rebuilds the array from the server's response, which comes back in
+the server's default order — and nothing in that chain re-applies the
+`orderBy`/`orderDirection` the user had selected, so the sort is lost. This
+happens even if the current sort is remembered in a variable, because the
+Save chain simply never calls `sortVehicles` again.
+
+**Fix — don't rebuild the list on save, patch the one row in place:**
+
+In the Save ETA action chain, after the PATCH call succeeds, replace the
+"re-fetch and reassign" step with:
+
+1. **Call Module Function** `patchVehicle`
+   - `items` = `{{ $variables.allVehicles }}`
+   - `keyField` = `"stock_no"`
+   - `keyValue` = the stock number of the row being edited
+   - `patch` = `{ eta: <new ETA from the response>, ... any other fields the PATCH returned }`
+   - assign result → `allVehicles`
+2. Repeat the same call with `items = {{ $variables.filteredVehicles }}`,
+   assign result → `filteredVehicles`.
+
+Because `patchVehicle` returns a new array of the **same length and order**
+(it maps over the existing array and only swaps the one matching row's
+fields), the table's current sort order is untouched — there's no
+re-fetch/re-filter/re-sort round-trip for the sort to fall out of.
+
+If you do need to fully re-fetch after a save (e.g. the PATCH can also
+change fields that affect filtering), keep the current sort in a
+persisted `sortState` variable (`{ orderBy, orderDirection }`, updated by
+the same click handler that drives column-header sorting) and make sure
+**every** chain that reassigns `filteredVehicles` — including the Save
+chain — finishes with `sortVehicles(filteredResult, sortState.orderBy,
+sortState.orderDirection)` before assigning. `patchVehicle` is simpler and
+avoids the extra round-trip, so prefer it whenever the save only changes
+fields already present in the row.

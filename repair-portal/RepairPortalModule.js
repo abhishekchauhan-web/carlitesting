@@ -305,6 +305,34 @@ define([], function () {
     });
   };
 
+  /**
+   * In-place-style update of a single vehicle, WITHOUT changing the array's
+   * order. Use this after a save (e.g. Repair ETA dialog) instead of
+   * re-fetching/re-filtering/re-sorting the whole list — that round-trip is
+   * what resets a user's click-to-sort, because the refreshed array comes
+   * back in the server's default order and nothing re-applies the sort the
+   * user had selected.
+   *
+   * @param {Array}  items      current array (e.g. $variables.filteredVehicles)
+   * @param {String} keyField   e.g. "stock_no"
+   * @param {*}      keyValue   the value identifying the row to update
+   * @param {Object} patch      fields to merge onto the matching row
+   * @returns {Array} a new array, same length/order, with the matching row replaced
+   */
+  PageModule.prototype.patchVehicle = function (items, keyField, keyValue, patch) {
+    items = Array.isArray(items) ? items : [];
+    patch = patch || {};
+    var key = norm(keyValue);
+
+    return items.map(function (it) {
+      if (norm(it[keyField]) !== key) return it;
+      var merged = {};
+      Object.keys(it).forEach(function (k) { merged[k] = it[k]; });
+      Object.keys(patch).forEach(function (k) { merged[k] = patch[k]; });
+      return merged;
+    });
+  };
+
   /* =========================================================================
    * 4. (Optional) build query params for SERVER-SIDE filtering
    *    Returns an object you can spread into the REST call's uriParams, and a
